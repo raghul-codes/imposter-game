@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0d0814">
+<title>The Imposter 🕵️</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<script src="/socket.io/socket.io.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+<div id="toast"></div>
+
+<!-- ══════════════════════════════════════════════════════
+     CORE SCREENS
+══════════════════════════════════════════════════════ -->
+
+<!-- HOME -->
+<div id="s-home" class="screen screen-mid active">
+  <div class="logo">🕵️</div>
+  <h1 style="font-size:clamp(34px,10vw,48px);font-weight:900">
+    The <span style="color:var(--acc)">Imposter</span>
+  </h1>
+  <p style="font-size:15px;color:var(--t3);margin:10px 0 44px;max-width:280px">
+    One among you is lying.<br>Can you find them?
+  </p>
+  <div class="col12" style="width:100%;max-width:340px">
+    <button class="btn btn-pri" onclick="go('s-create')">✨&nbsp; Create Room</button>
+    <button class="btn btn-sec" onclick="go('s-join')">🔑&nbsp; Join Room</button>
+  </div>
+</div>
+
+<!-- CREATE -->
+<div id="s-create" class="screen screen-mid">
+  <div class="back" onclick="go('s-home')">←</div>
+  <div class="col20" style="width:100%;max-width:340px">
+    <div><h2>Create a Room</h2><p class="sub">You'll be the host 👑</p></div>
+    <div>
+      <div class="lbl">Your name</div>
+      <input id="c-name" class="inp" type="text" placeholder="Enter your name"
+        maxlength="16" autocomplete="off" autocorrect="off" spellcheck="false">
+    </div>
+    <button class="btn btn-pri" onclick="createRoom()">Create Room →</button>
+    <button class="btn btn-ghost" onclick="go('s-home')">← Back</button>
+  </div>
+</div>
+
+<!-- JOIN -->
+<div id="s-join" class="screen screen-mid">
+  <div class="back" onclick="go('s-home')">←</div>
+  <div class="col20" style="width:100%;max-width:340px">
+    <div><h2>Join a Room</h2><p class="sub">Enter the 4-letter code</p></div>
+    <div>
+      <div class="lbl">Room code</div>
+      <input id="j-code" class="inp inp-code" type="text" placeholder="XXXX"
+        maxlength="4" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+    </div>
+    <div>
+      <div class="lbl">Your name</div>
+      <input id="j-name" class="inp" type="text" placeholder="Enter your name"
+        maxlength="16" autocomplete="off" autocorrect="off" spellcheck="false">
+    </div>
+    <button class="btn btn-pri" onclick="joinRoom()">Join Game →</button>
+    <button class="btn btn-ghost" onclick="go('s-home')">← Back</button>
+  </div>
+</div>
+
+<!-- LOBBY -->
+<div id="s-lobby" class="screen">
+  <!-- Room code + share -->
+  <div>
+    <div class="lbl">Room Code</div>
+    <div id="l-code" class="code-box">????</div>
+    <div class="share-row">
+      <button class="btn btn-sec" style="flex:1" onclick="shareRoom()">📤 Share Link</button>
+      <button class="btn btn-sec btn-icon" onclick="shareWhatsApp()" title="Share on WhatsApp">💬</button>
+      <button class="btn btn-sec btn-icon" onclick="copyCode()" title="Copy code">📋</button>
+    </div>
+  </div>
+
+  <!-- Players -->
+  <div class="mt16">
+    <div class="sec-hdr">
+      <div class="lbl" style="margin-bottom:0">Players</div>
+      <span id="l-count" style="font-size:14px;color:var(--t3)">0 / 12</span>
+    </div>
+    <div id="l-players" class="col8"></div>
+    <div class="mt8" style="text-align:center">
+      <span class="badge-pri" id="l-gamemode-badge">🕵️ The Imposter</span>
+    </div>
+  </div>
+
+  <!-- Scoreboard (visible after first round) -->
+  <div id="l-scores" class="mt16" style="display:none">
+    <div class="score-card">
+      <div class="score-hdr">
+        <div class="lbl" style="margin-bottom:0">🏆 Leaderboard</div>
+        <button id="l-reset-btn" class="btn btn-ghost btn-sm" style="display:none;font-size:12px;min-height:32px" onclick="resetScores()">Reset</button>
+      </div>
+      <div id="l-score-rows"></div>
+    </div>
+  </div>
+
+  <!-- Host settings -->
+  <div id="l-settings" class="mt20" style="display:none">
+    <div class="lbl">Game Settings</div>
+    <div class="card col16">
+
+      <!-- Game Mode selector -->
+      <div>
+        <div class="lbl">Game Mode</div>
+        <div class="tog-grp" id="tg-gamemode">
+          <button class="tog on" onclick="setGameMode('imposter',this)">🕵️ The Imposter</button>
+          <button class="tog"    onclick="setGameMode('guesswho',this)">🤔 Guess Who Answered?</button>
+        </div>
+      </div>
+
+      <!-- ══ IMPOSTER-ONLY SETTINGS ══ -->
+      <div id="gm-imposter-settings" class="col16">
+        <div>
+          <div class="lbl">Number of Imposters</div>
+          <div class="tog-grp" id="tg-imp">
+            <button class="tog on" onclick="setSetting('imposters',1,this,'tg-imp')">1</button>
+            <button class="tog"    onclick="setSetting('imposters',2,this,'tg-imp')">2</button>
+            <button class="tog"    onclick="setSetting('imposters',3,this,'tg-imp')">3</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="lbl">Imposter gets a hint?</div>
+          <div class="tog-grp" id="tg-hint">
+            <button class="tog on" onclick="setSetting('hint',true,this,'tg-hint')">Yes 💡</button>
+            <button class="tog"    onclick="setSetting('hint',false,this,'tg-hint')">No 🚫</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="lbl">Categories</div>
+          <div id="l-cats" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+        </div>
+
+        <div>
+          <div class="lbl">Custom Words <span style="color:var(--t4);font-weight:400;text-transform:none;letter-spacing:0">(optional)</span></div>
+          <textarea id="l-custom" class="inp" placeholder="Type your own words, comma separated&#10;e.g: Kala, Semma, our-gang-joke"
+            oninput="saveCustomWords()"></textarea>
+          <p style="font-size:11px;color:var(--t4);margin-top:5px">Mixed into the word pool each round</p>
+        </div>
+      </div>
+
+      <!-- ══ GUESS WHO ANSWERED?-ONLY SETTINGS ══ -->
+      <div id="gm-guesswho-settings" class="col16" style="display:none">
+        <div>
+          <div class="lbl">Question Categories</div>
+          <div id="l-qcats" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+        </div>
+        <div class="card2" style="text-align:left">
+          <p style="font-size:13px;color:var(--t2);font-weight:600;margin-bottom:6px">How it works 🤔</p>
+          <p style="font-size:12px;color:var(--t3);line-height:1.7">
+            Everyone gets the same question and answers privately.<br>
+            One random answer is revealed — no name attached.<br>
+            Discuss, then everyone votes for one suspect.<br>
+            If multiple people gave that answer, accusing any one of them counts!
+          </p>
+        </div>
+      </div>
+
+      <!-- ══ SHARED: Discussion Timer ══ -->
+      <div>
+        <div class="lbl">Discussion Timer</div>
+        <div class="tog-grp" id="tg-timer">
+          <button class="tog"    onclick="setSetting('timer',0,this,'tg-timer')">Off</button>
+          <button class="tog"    onclick="setSetting('timer',2,this,'tg-timer')">2 min</button>
+          <button class="tog on" onclick="setSetting('timer',3,this,'tg-timer')">3 min</button>
+          <button class="tog"    onclick="setSetting('timer',5,this,'tg-timer')">5 min</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Non-host waiting -->
+  <div id="l-wait" class="mt20" style="display:none;text-align:center">
+    <div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+    <p style="font-size:15px;color:var(--t3)">Waiting for host to start…</p>
+  </div>
+
+  <!-- Start button (host) -->
+  <div id="l-start" class="mt20" style="display:none">
+    <button class="btn btn-acc" onclick="startGame()">▶&nbsp; Start Game</button>
+    <p style="font-size:12px;color:var(--t4);text-align:center;margin-top:8px">Need at least 3 players</p>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     GAME: THE IMPOSTER
+══════════════════════════════════════════════════════ -->
+
+<!-- REVEAL -->
+<div id="s-reveal" class="screen screen-mid">
+  <p style="font-size:14px;color:var(--t3);margin-bottom:20px">
+    Only <strong id="rv-myname" style="color:var(--t2)">you</strong> should look at this screen
+  </p>
+  <div class="rv-wrap">
+    <div id="rv-card" class="rv-card">
+      <div id="rv-cover" class="rv-cover" onclick="toggleReveal()">
+        <div class="rv-cover-icon">🎴</div>
+        <div class="rv-cover-title">TAP TO REVEAL</div>
+        <div class="rv-cover-sub">Keep it secret 🤫</div>
+      </div>
+      <div class="rv-body" onclick="toggleReveal()">
+        <div id="rv-emoji" class="rv-emoji">🎯</div>
+        <div id="rv-lbl"   class="rv-lbl">Your role</div>
+        <div id="rv-main"></div>
+        <div id="rv-hint" style="display:none"></div>
+        <div id="rv-cat"  style="display:none"></div>
+      </div>
+    </div>
+  </div>
+  <p style="font-size:12px;color:var(--t4);margin-top:20px;text-align:center;max-width:280px">
+    After seeing your role, pass the phone to the next player if sharing a device
+  </p>
+  <div id="rv-host-btn" class="mt20" style="display:none;width:100%;max-width:320px">
+    <button class="btn btn-pri" onclick="startDiscussion()">💬&nbsp; Everyone ready? Start Discussion →</button>
+  </div>
+  <div id="rv-wait" class="mt16" style="display:none;text-align:center">
+    <p style="font-size:14px;color:var(--t3)">Waiting for host to start discussion…</p>
+  </div>
+</div>
+
+<!-- DISCUSS -->
+<div id="s-discuss" class="screen screen-mid">
+  <div style="width:100%;max-width:340px">
+    <div id="dc-timer" style="display:none;margin-bottom:24px">
+      <div class="lbl">Time Remaining</div>
+      <div id="dc-time" class="timer">3:00</div>
+      <div class="prog-track mt8">
+        <div id="dc-prog" class="prog-fill" style="width:100%"></div>
+      </div>
+    </div>
+    <div class="locked-card">
+      <div style="font-size:38px;margin-bottom:10px">🔒</div>
+      <div style="font-size:16px;font-weight:700;color:var(--t2)">Role is hidden</div>
+      <div style="font-size:13px;color:var(--t4);margin-top:8px;line-height:1.6">
+        You saw your role on the previous screen.<br>Put your phone face-down now! 📵
+      </div>
+    </div>
+    <div class="card2 mt12" style="text-align:left">
+      <p style="font-size:14px;font-weight:600;color:var(--t2);margin-bottom:6px">How to play 🎮</p>
+      <p style="font-size:13px;color:var(--t3);line-height:1.8">
+        Take turns giving clues about the word.<br>Don't say it directly!<br>
+        The Imposter will try to blend in.<br>When done, host opens voting.
+      </p>
+    </div>
+    <div id="dc-host-btn" class="mt20" style="display:none">
+      <button class="btn btn-pri" onclick="startVoting()">🗳&nbsp; Open Voting</button>
+    </div>
+    <div id="dc-wait-vote" class="mt16" style="display:none;text-align:center">
+      <p style="font-size:14px;color:var(--t3)">Waiting for host to open voting…</p>
+    </div>
+  </div>
+</div>
+
+<!-- VOTING -->
+<div id="s-voting" class="screen">
+  <div style="padding-top:4px">
+    <h2>🗳 Who's the Imposter?</h2>
+    <p class="sub">Select a player, then lock in your vote</p>
+  </div>
+  <div class="mt16">
+    <div class="sec-hdr">
+      <div class="lbl" style="margin-bottom:0">Players</div>
+      <span id="v-prog-txt" style="font-size:14px;color:var(--t3)">0 voted</span>
+    </div>
+    <div class="prog-track mt8" style="margin-bottom:16px">
+      <div id="v-prog-fill" class="prog-fill" style="width:0%"></div>
+    </div>
+    <div id="v-list" class="col8"></div>
+  </div>
+  <div id="v-confirm-area" class="mt16 confirm-box" style="display:none">
+    <div class="confirm-name">Voting for: <strong id="v-confirm-name">—</strong></div>
+    <button class="btn btn-acc" onclick="confirmVote()">🔒&nbsp; Lock in Vote</button>
+    <p style="font-size:12px;color:var(--t4);text-align:center;margin-top:8px">You can still tap another name to change</p>
+  </div>
+  <div id="v-voted-msg" class="mt16" style="display:none;text-align:center">
+    <span class="badge-pri">✓ Voted! Waiting for others…</span>
+  </div>
+</div>
+
+<!-- GUESSING -->
+<div id="s-guessing" class="screen screen-mid">
+  <div style="width:100%;max-width:360px">
+
+    <!-- Imposter view -->
+    <div id="gs-imp" style="display:none">
+      <div class="gs-imp-box">
+        <div class="gs-emoji">🕵️</div>
+        <div class="gs-title" style="color:#f87171">Your Last Chance!</div>
+        <div class="gs-countdown" id="gs-imp-cd">1:05</div>
+        <div class="gs-sub">
+          You've been caught! No one can see the word right now.<br>
+          <strong style="color:#fca5a5">Guess it correctly to still win!</strong>
+        </div>
+        <div class="guess-row">
+          <input id="g2-inp" class="inp" type="text" placeholder="Type the word…"
+            autocomplete="off" spellcheck="false" style="font-size:17px">
+          <button class="btn btn-pri btn-sm" onclick="submitGuess()">Guess!</button>
+        </div>
+        <div id="g2-res" style="display:none"></div>
+      </div>
+    </div>
+
+    <!-- Crew view -->
+    <div id="gs-crew" style="display:none">
+      <div class="gs-crew-box">
+        <div class="gs-emoji">🤔</div>
+        <div class="gs-title" style="color:var(--t2)">Imposter is Guessing…</div>
+        <div class="gs-countdown" id="gs-crew-cd">1:05</div>
+        <div class="gs-sub">
+          <strong id="gs-imp-name" style="color:#f87171">The Imposter</strong> is trying to guess the secret word.<br>
+          If they get it right… <strong style="color:var(--acc)">they win! 😬</strong>
+        </div>
+        <div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+        <p style="font-size:13px;color:var(--t4)">Word stays hidden until they guess</p>
+      </div>
+      <!-- Host can skip the guessing phase -->
+      <div id="gs-skip-btn" class="mt12" style="display:none">
+        <button class="btn btn-sec" onclick="skipGuess()">⏭&nbsp; Skip Guessing Phase</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- RESULT -->
+<div id="s-result" class="screen">
+  <div class="col20" style="padding-top:6px">
+    <div id="res-banner" class="res-banner res-caught">
+      <div id="res-emoji" class="res-emoji">🚨</div>
+      <div id="res-title" class="res-title"></div>
+      <div id="res-sub"   class="res-sub"></div>
+    </div>
+    <div class="card2" style="text-align:center">
+      <div class="lbl">The Secret Word Was</div>
+      <div id="res-word" class="word-pill mt8">—</div>
+      <div class="mt8" style="font-size:14px">
+        <span style="color:var(--t3)">Imposters: </span>
+        <span id="res-imps" style="color:var(--t2);font-weight:600">—</span>
+      </div>
+    </div>
+    <div class="card2">
+      <div class="lbl" style="margin-bottom:12px">Vote Tally</div>
+      <div id="res-tally" class="col8"></div>
+    </div>
+    <div id="res-again-host" style="display:none">
+      <button class="btn btn-acc" onclick="playAgain()">🔄&nbsp; Play Again</button>
+    </div>
+    <div id="res-again-wait" style="display:none;text-align:center">
+      <p style="font-size:14px;color:var(--t3)">Waiting for host to restart…</p>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     GAME: GUESS WHO ANSWERED?
+══════════════════════════════════════════════════════ -->
+
+<!-- GW: ANSWER THE QUESTION -->
+<div id="s-gw-answer" class="screen screen-mid">
+  <div style="width:100%;max-width:360px">
+    <div id="gwa-cat" class="rv-cat" style="display:inline-block;margin-bottom:14px"></div>
+    <div class="q-card">
+      <div class="lbl">The Question</div>
+      <div id="gwa-question" class="q-text">—</div>
+    </div>
+
+    <div id="gwa-input-area" class="mt16">
+      <p style="font-size:12px;color:var(--t4);text-align:center;margin-bottom:10px">
+        Type your own answer — don't peek at others' screens! 🤫
+      </p>
+      <textarea id="gwa-inp" class="inp" placeholder="Your answer…" rows="3"
+        maxlength="150" autocomplete="off" spellcheck="false" style="font-size:16px"></textarea>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
+        <span id="gwa-charcount" style="font-size:12px;color:var(--t4)">0 / 150</span>
+        <button class="btn btn-pri btn-sm" onclick="submitGWAnswer()">Lock In</button>
+      </div>
+    </div>
+
+    <div id="gwa-waiting" class="mt16" style="display:none;text-align:center">
+      <div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+      <p style="font-size:14px;color:var(--t3)">Answer locked in!</p>
+      <div class="prog-track mt12">
+        <div id="gwa-prog-fill" class="prog-fill" style="width:0%"></div>
+      </div>
+      <p id="gwa-prog-txt" style="font-size:13px;color:var(--t4);margin-top:6px">0 / 0 answered</p>
+    </div>
+  </div>
+</div>
+
+<!-- GW: ANSWER REVEALED -->
+<div id="s-gw-reveal" class="screen screen-mid">
+  <div style="width:100%;max-width:360px">
+    <div style="font-size:46px;margin-bottom:8px">📜</div>
+    <p style="font-size:14px;color:var(--t3);margin-bottom:4px">The question was:</p>
+    <p id="gwr-question" style="font-size:15px;color:var(--t2);font-weight:600;margin-bottom:20px;line-height:1.5">—</p>
+
+    <div class="lbl">Someone Answered…</div>
+    <div id="gwr-answer" class="answer-reveal mt8">—</div>
+
+    <p style="font-size:13px;color:var(--t4);margin-top:14px">🤫 No name attached — yet</p>
+
+    <div id="gwr-host-btn" class="mt20" style="display:none">
+      <button class="btn btn-pri" onclick="startDiscussion()">💬&nbsp; Start Discussion →</button>
+    </div>
+    <div id="gwr-wait" class="mt16" style="display:none">
+      <p style="font-size:14px;color:var(--t3)">Waiting for host to start discussion…</p>
+    </div>
+  </div>
+</div>
+
+<!-- GW: DISCUSS -->
+<div id="s-gw-discuss" class="screen screen-mid">
+  <div style="width:100%;max-width:360px">
+
+    <div id="gwd-timer" style="display:none;margin-bottom:20px">
+      <div class="lbl">Time Remaining</div>
+      <div id="gwd-time" class="timer">3:00</div>
+      <div class="prog-track mt8">
+        <div id="gwd-prog" class="prog-fill" style="width:100%"></div>
+      </div>
+    </div>
+
+    <div class="card2" style="text-align:center">
+      <div class="lbl">Question</div>
+      <p id="gwd-question" style="font-size:14px;color:var(--t2);font-weight:600;margin-bottom:12px;line-height:1.5">—</p>
+      <div class="lbl">Answer</div>
+      <div id="gwd-answer" class="answer-reveal mt8">—</div>
+    </div>
+
+    <div class="card2 mt12" style="text-align:left">
+      <p style="font-size:14px;font-weight:600;color:var(--t2);margin-bottom:6px">How to play 🎮</p>
+      <p style="font-size:13px;color:var(--t3);line-height:1.8">
+        Discuss who you think wrote this answer.<br>
+        More than one person might have written the same thing —<br>
+        accusing <strong style="color:var(--t2)">any one of them</strong> still counts as correct!
+      </p>
+    </div>
+
+    <div id="gwd-host-btn" class="mt20" style="display:none">
+      <button class="btn btn-pri" onclick="startVoting()">🗳&nbsp; Open Voting</button>
+    </div>
+    <div id="gwd-wait-vote" class="mt16" style="display:none;text-align:center">
+      <p style="font-size:14px;color:var(--t3)">Waiting for host to open voting…</p>
+    </div>
+  </div>
+</div>
+
+<!-- GW: VOTING (multi-select) -->
+<div id="s-gw-voting" class="screen">
+  <div style="padding-top:4px">
+    <h2>🗳 Who Said It?</h2>
+    <p class="sub">Select the player you suspect, then lock in your vote</p>
+  </div>
+  <div class="mt16">
+    <div class="sec-hdr">
+      <div class="lbl" style="margin-bottom:0">Players</div>
+      <span id="gwv-prog-txt" style="font-size:14px;color:var(--t3)">0 voted</span>
+    </div>
+    <div class="prog-track mt8" style="margin-bottom:16px">
+      <div id="gwv-prog-fill" class="prog-fill" style="width:0%"></div>
+    </div>
+    <div id="gwv-list" class="col8"></div>
+  </div>
+  <div id="gwv-confirm-area" class="mt16 confirm-box" style="display:none">
+    <div class="confirm-name">Voting for: <strong id="gwv-confirm-name">—</strong></div>
+    <button class="btn btn-acc" onclick="confirmGWVote()">🔒&nbsp; Lock in Vote</button>
+    <p style="font-size:12px;color:var(--t4);text-align:center;margin-top:8px">You can still tap another name to change</p>
+  </div>
+  <div id="gwv-voted-msg" class="mt16" style="display:none;text-align:center">
+    <span class="badge-pri">✓ Voted! Waiting for others…</span>
+  </div>
+</div>
+
+<!-- GW: RESULT -->
+<div id="s-gw-result" class="screen">
+  <div class="col20" style="padding-top:6px">
+    <div id="gwres-banner" class="res-banner res-free">
+      <div id="gwres-emoji" class="res-emoji">🎯</div>
+      <div id="gwres-title" class="res-title"></div>
+      <div id="gwres-sub"   class="res-sub"></div>
+    </div>
+
+    <div class="card2" style="text-align:center">
+      <div class="lbl">The Question Was</div>
+      <p id="gwres-question" style="font-size:14px;color:var(--t2);font-weight:600;margin:6px 0 14px;line-height:1.5">—</p>
+      <div class="lbl">The Revealed Answer</div>
+      <div id="gwres-answer" class="answer-reveal mt8">—</div>
+      <div class="mt12" style="font-size:14px">
+        <span style="color:var(--t3)">Written by: </span>
+        <span id="gwres-answerers" style="color:var(--t2);font-weight:600">—</span>
+      </div>
+    </div>
+
+    <div class="card2">
+      <div class="lbl" style="margin-bottom:12px">Suspect Tally</div>
+      <div id="gwres-tally" class="col8"></div>
+    </div>
+
+    <div class="card2">
+      <div class="lbl" style="margin-bottom:12px">Everyone's Answers</div>
+      <div id="gwres-allanswers" class="col8"></div>
+    </div>
+
+    <div id="gwres-again-host" style="display:none">
+      <button class="btn btn-acc" onclick="playAgain()">🔄&nbsp; Play Again</button>
+    </div>
+    <div id="gwres-again-wait" style="display:none;text-align:center">
+      <p style="font-size:14px;color:var(--t3)">Waiting for host to restart…</p>
+    </div>
+  </div>
+</div>
+
+<!-- PLOT TWIST OVERLAY -->
+<div id="pt-overlay">
+  <div class="pt-emoji">🤯</div>
+  <div class="pt-tag">Plot Twist</div>
+  <div class="pt-title">Imposter guessed<br>the word!</div>
+  <div id="pt-word" class="pt-word-box">—</div>
+  <div class="pt-sub">
+    <strong id="pt-name" style="color:var(--t2)">The Imposter</strong> wins this round!<br>
+    Crewmates got played 😤
+  </div>
+  <button class="pt-dismiss" onclick="dismissPlotTwist()">OK, fair enough 👏</button>
+</div>
+
+</div><!-- #app -->
+<script src="game.js"></script>
+</body>
+</html>
